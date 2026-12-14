@@ -169,7 +169,7 @@ export const EmailInboxModal: React.FC<EmailInboxModalProps> = ({ isOpen, onClos
                     </div>
                     <div>
                       <span className="text-brown/40">Status: </span>
-                      <span className="text-olive font-semibold">Delivered (Simulated)</span>
+                      <span className="text-olive font-semibold">Dispatched &amp; Archived</span>
                     </div>
                   </div>
                 </div>

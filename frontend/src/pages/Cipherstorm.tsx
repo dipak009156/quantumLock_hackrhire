@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
+import { useToast } from '../components/common/Toast';
 import { CipherstormReport } from '../api/types';
 import {
   Upload,
@@ -117,6 +118,7 @@ const DEFAULT_REPORT: CipherstormReport = {
 };
 
 export const Cipherstorm: React.FC = () => {
+  const { showToast } = useToast();
   const [report, setReport] = useState<CipherstormReport>(DEFAULT_REPORT);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -131,11 +133,12 @@ export const Cipherstorm: React.FC = () => {
         const parsed = JSON.parse(event.target?.result as string);
         if (parsed.checks && Array.isArray(parsed.checks)) {
           setReport(parsed);
+          showToast({ type: 'success', message: `Loaded CIPHERSTORM report (${parsed.checks.length} checks).` });
         } else {
-          alert('Invalid CIPHERSTORM report JSON structure.');
+          showToast({ type: 'error', message: 'Invalid CIPHERSTORM report JSON structure.' });
         }
       } catch {
-        alert('Failed to parse JSON file.');
+        showToast({ type: 'error', message: 'Failed to parse JSON file.' });
       }
     };
     reader.readAsText(file);
@@ -143,12 +146,14 @@ export const Cipherstorm: React.FC = () => {
 
   const handleExportReport = () => {
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
+    link.href = url;
     link.download = `cipherstorm-report-${Date.now()}.json`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const categories = ['ALL', ...Array.from(new Set(report.checks.map((c) => c.category)))];

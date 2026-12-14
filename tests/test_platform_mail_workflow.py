@@ -83,19 +83,24 @@ assert status == 201
 req_id = created_req["id"]
 print(f"[PASS] 4. Onboarding request created: ID={req_id}, status={created_req['status']}")
 
-# 5. Superadmin can list requests
+# 5. Superadmin can list requests + check public non-sensitive status
 status, req_list = request("GET", "/credential-requests", token=super_token)
 assert any(r["id"] == req_id for r in req_list), "New request not found in superadmin queue"
-print(f"[PASS] 5. Superadmin successfully viewed queue ({len(req_list)} pending requests)")
+status_code, pub_stat = request("GET", f"/credential-requests/status/{req_id}")
+assert status_code == 200 and pub_stat["status"] == "PENDING" and "email" not in pub_stat
+print(f"[PASS] 5. Superadmin viewed queue ({len(req_list)} requests); public status check safe & working.")
 
-# 6. Verify email notification dispatched to Platform Admin (chavandipak0606@gmail.com)
-print("\n[STEP 6] Inspecting dispatched notification alerts...")
-status, emails = request("GET", "/credential-requests/emails")
+# 6. Verify email notification endpoint is strictly SUPER_ADMIN-only and email addressed to Platform Admin
+status_unauth, _ = request("GET", "/credential-requests/emails", expected_status=401)
+assert status_unauth == 401
+status_alpha, _ = request("GET", "/credential-requests/emails", token=alpha_admin_token, expected_status=403)
+assert status_alpha == 403
+status, emails = request("GET", "/credential-requests/emails", token=super_token)
 admin_alert = [e for e in emails if e.get("requestId") == req_id and e.get("emailType") == "ADMIN_ALERT"]
 assert len(admin_alert) > 0, "No admin alert email found"
 alert = admin_alert[0]
 assert alert["recipientEmail"] == PLATFORM_MAIL, f"Expected alert to {PLATFORM_MAIL}, got {alert['recipientEmail']}"
-print(f"[PASS] 6a. Admin alert addressed to {PLATFORM_MAIL}: '{alert['subject']}'")
+print(f"[PASS] 6a. Outbox strictly SUPER_ADMIN-only (401/403 verified); alert addressed to {PLATFORM_MAIL}: '{alert['subject']}'")
 
 # 7. Verify Action Buttons in Admin Alert email
 alert_html = alert["bodyHtml"]
@@ -123,7 +128,7 @@ assert approved["status"] == "APPROVED"
 print(f"[PASS] 9. Approved! Isolated tenant '{approved['tenantName']}' provisioned in PostgreSQL.")
 
 # 10. Verify Credentials Email dispatched to requester
-status, emails_after = request("GET", "/credential-requests/emails")
+status, emails_after = request("GET", "/credential-requests/emails", token=super_token)
 approval_notice = [e for e in emails_after if e.get("requestId") == req_id and e.get("emailType") == "APPROVAL_NOTICE"]
 assert len(approval_notice) > 0, "No approval notice email found"
 notice = approval_notice[0]
@@ -183,7 +188,7 @@ status, rej_review = request("POST", f"/credential-requests/{rej_id}/review", {
 }, token=super_token)
 assert rej_review["status"] == "REJECTED"
 
-status, emails_final = request("GET", "/credential-requests/emails")
+status, emails_final = request("GET", "/credential-requests/emails", token=super_token)
 rej_notice = [e for e in emails_final if e.get("requestId") == rej_id and e.get("emailType") == "REJECTION_NOTICE"]
 assert len(rej_notice) > 0
 assert rej_notice[0]["recipientEmail"] == REQUESTER_MAIL

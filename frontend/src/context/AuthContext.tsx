@@ -5,6 +5,8 @@ import { LoginResponse } from '../api/types';
 export interface JwtPayload {
   sub: string;
   tenant: string;
+  uid?: string;
+  user_id?: string;
   roles: string[];
   department?: string;
   device_trust?: string;
@@ -14,6 +16,7 @@ export interface JwtPayload {
 
 export interface UserSession {
   token: string;
+  userId: string;
   username: string;
   tenantId: string;
   roles: string[];
@@ -65,6 +68,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     setSession({
       token: data.accessToken,
+      userId: payload.uid || payload.user_id || data.userId || '',
       username: payload.sub || 'User',
       tenantId: payload.tenant || data.tenant || data.tenantId || '',
       roles: payload.roles || data.roles || ['USER'],

@@ -1,0 +1,64 @@
+package com.quantumlock.request;
+
+import jakarta.mail.internet.MimeMessage;
+import lombok.Getter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.stereotype.Service;
+
+import java.nio.charset.StandardCharsets;
+
+@Service
+@Getter
+public class PlatformEmailService {
+
+    private static final Logger log = LoggerFactory.getLogger(PlatformEmailService.class);
+
+    private final String platformMail;
+    private final String baseUrl;
+    private final boolean smtpPasswordConfigured;
+    private final JavaMailSender mailSender;
+
+    public PlatformEmailService(
+            @Value("${platform.mail:${PLATFORM_MAIL:${PlatformMail:chavandipak0606@gmail.com}}}") String platformMail,
+            @Value("${platform.base-url:${PLATFORM_BASE_URL:http://localhost:5173}}") String baseUrl,
+            @Value("${spring.mail.password:}") String smtpPassword,
+            @Autowired(required = false) JavaMailSender mailSender) {
+        this.platformMail = (platformMail != null && !platformMail.isBlank()) ? platformMail.trim() : "chavandipak0606@gmail.com";
+        this.baseUrl = (baseUrl != null && !baseUrl.isBlank()) ? baseUrl.trim() : "http://localhost:5173";
+        this.smtpPasswordConfigured = smtpPassword != null && !smtpPassword.isBlank();
+        this.mailSender = mailSender;
+        log.info("[PlatformEmailService] Initialized platformMail='{}', baseUrl='{}', smtpConfigured={}",
+                this.platformMail, this.baseUrl, this.smtpPasswordConfigured);
+    }
+
+    public void dispatchRealEmail(String toEmail, String subject, String htmlBody) {
+        if (mailSender == null || !smtpPasswordConfigured) {
+            log.info("[EMAIL] SMTP password not configured; notification stored in DB outbox for: {} | Subject: {}",
+                    toEmail, subject);
+            return;
+        }
+
+        java.util.concurrent.CompletableFuture.runAsync(() -> {
+            try {
+                MimeMessage message = mailSender.createMimeMessage();
+                MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
+
+                helper.setFrom(platformMail, "QUANTUM-LOCK Security Platform");
+                helper.setTo(toEmail);
+                helper.setSubject(subject);
+                helper.setText(htmlBody, true);
+
+                mailSender.send(message);
+                log.info("[EMAIL] Sent SMTP email to: {} | Subject: {}", toEmail, subject);
+            } catch (Exception ex) {
+                log.warn("[EMAIL] SMTP transmission for '{}' failed ({}). Notification preserved in DB outbox.",
+                        toEmail, ex.getMessage());
+            }
+        });
+    }
+}

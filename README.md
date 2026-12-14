@@ -2,153 +2,34 @@
 
 > **Zero-Trust, High-Assurance Multi-Tenant Document Security Platform**
 
-QUANTUM-LOCK is an enterprise-grade document repository and security platform engineered around cryptographic zero-trust principles. Built on **Spring Boot 3.3.x (Java 21)** and **React 18 + TypeScript + Tailwind CSS**, it features envelope encryption, strict tenant isolation, blind keyword search, cryptographic audit hash chains, idempotent operations, and atomic recovery.
+QUANTUM-LOCK is an enterprise multi-tenant document security platform built with **Spring Boot 3.3 (Java 21)**, **React 18 + TypeScript + Tailwind CSS**, **PostgreSQL 16**, **MinIO (S3)**, and **RabbitMQ**. Every document version is protected with envelope encryption (`AES-256-GCM` + RFC 3394 `AESWrap`), strictly partitioned per tenant via server-verified JWT claims, indexed via blind HMAC-SHA256 tokens, and logged to a tamper-evident cryptographic SHA-256 audit chain.
 
 ---
 
-## Key Security Guarantees
+## Architecture & Data Flow
 
-1. **Envelope Encryption**: Files are encrypted with random 256-bit AES-GCM data encryption keys (DEKs). DEKs are wrapped using AESWrap under tenant-isolated Key Encryption Keys (KEKs) managed by a KMS. DEK byte arrays are immediately zeroized in memory.
-2. **Absolute Multi-Tenancy**: The tenant identifier is NEVER accepted from user input or request bodies. Tenant scope is derived strictly from verified JWT claims on the server.
-3. **In-Memory JWT Auth**: The frontend stores JWTs strictly in JavaScript memory (no `localStorage` or `sessionStorage`), ensuring token leakage protection against XSS.
-4. **Zero-Knowledge Blind Search**: Search tokens are indexed using HMAC-SHA256 with tenant-isolated salt. Document contents are never stored in plaintext on the database or search index.
-5. **Cryptographic Audit Hash Chain**: Every security-relevant event forms a tamper-evident SHA-256 hash chain serialized per tenant. The chain can be mathematically verified on demand, immediately pinning any tampered record.
-6. **Strict Idempotency**: All mutating operations (`upload`, `share`, `rotate`) enforce a unique `Idempotency-Key` header with SHA-256 payload digest verification.
-7. **Optimistic Concurrency Policies**: Dynamic ABAC policies support optimistic locking with instant `409 Conflict` detection and client-side resolution banners.
-8. **Asynchronous Key Rotation**: KEK version upgrades trigger cursor-paginated background re-wrapping of DEKs with real-time UI progress bars.
-9. **Atomic Recovery Reconciler**: Compares database document states with MinIO object storage, completing verified uploads and cleaning orphaned ciphertexts.
+1. **Explicit Tenant Authentication & In-Memory Session**
+   - Login (`POST /api/v1/auth/login`) requires explicit `tenant`, `username`, and `password`.
+   - `JwtService` issues an HS256 JWT carrying `sub`, `tenant`, `uid`, `roles`, `department`, and `device_trust`.
+   - `AuthContext` stores tokens strictly in React RAM (never `localStorage` or `sessionStorage`).
+   - `JwtAuthenticationFilter` validates Bearer tokens, populates request-scoped `TenantContext`, and clears both `SecurityContext` and `TenantContext` on invalid/expired tokens or request completion.
 
----
+2. **Envelope Encryption (`AES-256-GCM` + `AESWrap`)**
+   - Each document version generates a fresh 256-bit DEK and 96-bit nonce.
+   - Plaintext is encrypted with `AES/GCM/NoPadding` bound to AAD = `tenantId|documentId|version`.
+   - DEKs are wrapped using `SimulatedKmsService` (`AESWrap`) and zeroized in memory (`Arrays.fill`).
 
-## Tech Stack
+3. **Two-Phase Upload State Machine & Outbox Relay**
+   - Uploads transition `PENDING` → `OBJECT_STORED` (MinIO) → `COMMITTED` (PostgreSQL), with compare-and-set recovery via `POST /api/v1/admin/reconcile`.
+   - Mutating endpoints require a unique `Idempotency-Key` header with payload digest verification.
+   - Domain events write to the `outbox` table inside the commit transaction and relay asynchronously to RabbitMQ using `FOR UPDATE SKIP LOCKED`.
 
-- **Backend**: Java 21, Spring Boot 3.3, Spring Security, Spring Data JPA, Flyway, JJWT, Resilience4j, AWS SDK v2 (S3/MinIO), RabbitMQ, Redis, PostgreSQL.
-- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, Lucide React, TanStack Query, Vitest.
-- **Infrastructure**: Docker Compose, Nginx reverse proxy, PostgreSQL 15, Redis 7, MinIO, RabbitMQ 3.
+4. **Tamper-Evident Audit Hash Chain**
+   - Per-tenant serialized audit events link monotonically from `GENESIS` via `SHA-256(chain_position|tenantId|actor|resource|action|outcome|operationId|policyVersion|timestamp|previousHash)`.
 
----
-
-## Seeded Demo Users
-
-All demo users share the default password: **`password123`**
-
-| Tenant | Username | Role | Department | Description |
-|---|---|---|---|---|
-| `alpha` | `admin` | `ROLE_ADMIN` | `SECURITY` | Full administrative control for Tenant Alpha |
-| `alpha` | `user1` | `ROLE_USER` | `ENGINEERING` | Document owner & sharing user in Tenant Alpha |
-| `alpha` | `user2` | `ROLE_USER` | `MARKETING` | Recipient user for cross-department grants |
-| `alpha` | `auditor`| `ROLE_AUDITOR` | `COMPLIANCE` | Read-only compliance & audit chain verification |
-| `beta` | `admin` | `ROLE_ADMIN` | `SECURITY` | Isolated Administrator for Tenant Beta |
-| `beta` | `user1` | `ROLE_USER` | `SALES` | Isolated User for Tenant Beta |
-| `gamma` | `admin` | `ROLE_ADMIN` | `SECURITY` | Isolated Administrator for Tenant Gamma |
-
-*(Quick-fill buttons for these seeded users are built directly into the login screen!)*
-
----
-
-## Running with Docker Compose (Recommended)
-
-To run the entire system including backend, database, object store, message broker, cache, and frontend:
-
-```bash
-docker compose up --build
-```
-
-Services will start:
-- **Frontend Web UI**: [http://localhost:3000](http://localhost:3000)
-- **Backend API**: [http://localhost:8080](http://localhost:8080)
-- **MinIO Console**: [http://localhost:9001](http://localhost:9001) (`minioadmin` / `minioadmin`)
-- **RabbitMQ Management**: [http://localhost:15672](http://localhost:15672) (`guest` / `guest`)
-
----
-
-## Running Locally for Development
-
-### 1. Prerequisites
-- **Java 21+** (e.g. Eclipse Adoptium Temurin 21)
-- **Node.js 20+** and **npm**
-- **Docker** (for backing services: Postgres, Redis, MinIO, RabbitMQ)
-
-### 2. Start Backing Infrastructure
-```bash
-docker compose up postgres redis minio rabbitmq -d
-```
-
-### 3. Run Backend (Spring Boot)
-```bash
-# On Windows
-$env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-21.0.13.9-hotspot"  # or your JDK path
-.\mvnw.cmd spring-boot:run
-
-# On Linux / macOS
-./mvnw spring-boot:run
-```
-The backend server runs on `http://localhost:8080`.
-
-### 4. Run Frontend (Vite Dev Server)
-```bash
-cd frontend
-npm install
-npm run dev
-```
-Open [http://localhost:5173](http://localhost:5173). Requests to `/api/*` are automatically proxied to `http://localhost:8080`.
-
----
-
-## Running Tests
-
-### Backend Unit & Slice Tests (52 tests)
-```bash
-# Windows
-.\mvnw.cmd test
-
-# Linux / macOS
-./mvnw test
-```
-Tests cover:
-- Envelope encryption, zeroization, nonce uniqueness, tampering detection
-- Tenant isolation & unauthorized cross-tenant query rejections
-- Idempotency with concurrent replay races
-- Audit hash-chain generation, tamper detection & verify endpoint
-- Access grant creation, quota deduction, and revocation
-- Blind search token matching
-- Optimistic locking for dynamic ABAC policies
-- KEK rotation re-wrapping
-
-### Frontend Unit Tests (Vitest)
-```bash
-cd frontend
-npm run test
-```
-Frontend tests verify:
-- RFC 9457 Problem Details error translation (401, 403, 404, 409, 429)
-- Auto-injection of UUID `Idempotency-Key` headers on mutating requests
-- Preservation of idempotency keys across retries
-- Enforcement that no `tenant` or `tenantId` parameter is sent by the client
-
-### Frontend Production Build
-```bash
-cd frontend
-npm run build
-```
-
----
-
-## Web UI Pages (11 Pages)
-
-| Page | Role | Features |
-|---|---|---|
-| **Login** | Public | Split-screen warm design, quick-fill chips for seeded users (`alpha`, `beta`, `gamma`) |
-| **Dashboard** | All | Real-time stat cards, system health pills, recent documents, live audit indicators |
-| **Documents** | USER / ADMIN | Drag-and-drop envelope-encrypted upload, classification badges, version inspection drawer |
-| **Search** | All | Blind index keyword search chips, exact token intersection, zero-knowledge explanation |
-| **Sharing** | USER / ADMIN | Create time-bound & quota-limited access grants, remaining download counters, instant revocation |
-| **Key Management** | ADMIN | Active KEK version display, re-wrap trigger, live polling progress bar (`/keys/rotations/{id}`) |
-| **Policies** | ADMIN | ABAC policy rule editor with versioning and visual `409 Conflict` resolution banner |
-| **Audit Log** | ADMIN / AUDITOR | Tamper-evident hash chain viewer, one-click `Verify Chain` with red highlight on tampered rows |
-| **Recovery** | ADMIN | Stale upload reconciler (`/admin/reconcile`), orphan cipher cleanup, state machine timeline |
-| **CIPHERSTORM** | ADMIN | Automated security report viewer, PASS/FAIL checklist cards, evidence inspector |
-| **Security Proof** | All | 9-step interactive demo runner (Login → Upload → Search → Share → Download → Revoke → Rotate → Tamper → Recover) + Q01-Q15 guarantee status matrix |
+5. **Tenant Onboarding & Platform Governance (`SUPER_ADMIN`)**
+   - Prospective tenants submit onboarding requests on the Sign-In / Onboarding flow (`/login` or `/request-credentials`) with real-time duplicate tenant checking (`GET /api/v1/auth/check-tenant`) and non-sensitive public status lookup (`GET /api/v1/credential-requests/status/{id}`).
+   - Only `SUPER_ADMIN` (`platform` tenant) can view all requests, inspect notification logs, and approve/reject onboarding; tenant-scoped `ADMIN` users receive `HTTP 403 Forbidden`.
 
 ---
 
@@ -156,36 +37,144 @@ npm run build
 
 ```text
 quantum-lock/
-├── src/main/java/com/quantumlock/
-│   ├── audit/         # Audit event generation, hash chain, verify endpoint
-│   ├── auth/          # JWT, SecurityConfig, RateLimiting, ProblemDetails
-│   ├── common/        # CorrelationIdFilter, TenantContext, SecurityUtils
-│   ├── crypto/        # EnvelopeEncryptionService, KMS, DEK zeroization
-│   ├── document/      # Document & Version entities, upload state machine, download
-│   ├── idempotency/   # IdempotencyFilter, IdempotencyKey entity & service
-│   ├── outbox/        # Transactional outbox relay with FOR UPDATE SKIP LOCKED
-│   ├── policy/        # Dynamic ABAC policies with optimistic locking
-│   ├── recovery/      # Reconciler service for orphaned ciphertexts & stale states
-│   ├── rotation/      # Asynchronous cursor-based KEK re-wrapping service
-│   ├── search/        # HMAC-SHA256 zero-knowledge blind indexing & query
-│   └── sharing/       # Time-bound, quota-tracked access grants & revocation
-├── src/main/resources/
-│   ├── db/migration/  # Flyway schema V1..V4
-│   └── application.yml
-├── frontend/
+├── .github/workflows/        # GitHub Actions (Render Free Tier keep-alive cron)
+├── backend/                  # Spring Boot 3.3 + Java 21 API service
+│   ├── .mvn/                 # Maven Wrapper config & jar
 │   ├── src/
-│   │   ├── api/       # Typed REST client with RFC 9457 error translation
-│   │   ├── components/# Design system (Button, Card, Badge, Dialog, Drawer, Skeleton)
-│   │   ├── context/   # In-memory AuthContext (JWT claim parsing)
-│   │   ├── layout/    # Espresso sidebar, TopBar with tenant badge, Footer chip
-│   │   ├── pages/     # 11 complete application pages
-│   │   └── utils/     # Idempotency key generator
-│   ├── Dockerfile     # Multi-stage build (Node 20 -> Nginx)
-│   └── nginx.conf     # Nginx SPA router + reverse proxy for /api/
-├── docs/
-│   ├── openapi.yaml   # Full OpenAPI 3.0 specification
-│   ├── test-report.json # Q01-Q15 verification test matrix
-│   └── PROGRESS.md    # Implementation audit and phase progress
-└── docker-compose.yml # Complete container topology
+│   │   ├── main/java/com/quantumlock/
+│   │   │   ├── admin/        # User lifecycle CRUD & stale-upload reconciliation
+│   │   │   ├── audit/        # Per-tenant serialized SHA-256 hash chain & verification
+│   │   │   ├── auth/         # JWT auth, SecurityConfig, DataInitializer, repositories
+│   │   │   ├── common/       # TenantContext, TenantIsolationAspect, RateLimitingFilter, ProblemDetails
+│   │   │   ├── crypto/       # AES-256-GCM + AAD + DEK zeroization
+│   │   │   ├── document/     # Two-phase upload, idempotency, MinIO ObjectStoreService
+│   │   │   ├── kms/          # KmsService interface & SimulatedKmsService (AESWrap)
+│   │   │   ├── outbox/       # OutboxRelay to RabbitMQ with SKIP LOCKED
+│   │   │   ├── policy/       # ABAC policies with optimistic locking (409 Conflict)
+│   │   │   ├── request/      # Tenant onboarding, uniqueness checks & PlatformEmailService
+│   │   │   ├── search/       # Tenant-scoped HMAC-SHA256 blind-index search
+│   │   │   └── sharing/      # Time/quota-metered access grants & instant revocation
+│   │   └── main/resources/
+│   │       ├── application.yml
+│   │       ├── application-test.yml
+│   │       └── db/migration/ # Flyway migrations V1..V7
+│   ├── src/test/             # JUnit 5 unit & slice tests
+│   ├── Dockerfile            # Multi-stage Maven + Temurin 21 JRE build
+│   ├── mvnw / mvnw.cmd
+│   └── pom.xml
+├── frontend/                 # React 18 + TypeScript + Vite SPA
+│   ├── public/
+│   ├── src/
+│   │   ├── api/              # Fetch client (never transmits tenant headers) & TS types
+│   │   ├── components/       # Layout, OnboardingPanel, UI primitives
+│   │   ├── context/          # In-memory AuthContext
+│   │   ├── pages/            # 13 role-guarded application views
+│   │   └── utils/            # Idempotency-Key helpers
+│   ├── Dockerfile            # Multi-stage Node build -> Nginx runtime
+│   ├── nginx.conf            # SPA routing & /api reverse proxy (50MB upload limit)
+│   └── vercel.json           # Vercel SPA rewrite rules
+├── docs/                     # DECISIONS.md, SYSTEM-GUIDE.md, openapi.yaml, presentation.html
+├── tests/                    # Python integration suite (run_tests.py) & PowerShell verifier (verify_all_features.ps1)
+├── .env.example              # Environment variable template
+├── docker-compose.yml        # Full 6-container stack (Postgres, Redis, MinIO, RabbitMQ, App, UI)
+└── README.md
 ```
 
+---
+
+## Environment Variables
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://localhost:5434/quantumlock?options=-c%20timezone=UTC` | PostgreSQL 16 JDBC URL |
+| `SPRING_DATASOURCE_USERNAME` / `PASSWORD` | `qluser` / `qlpass` | Database credentials |
+| `MINIO_ENDPOINT` / `BUCKET` | `http://localhost:9000` / `quantum-lock-docs` | S3 / MinIO endpoint & bucket |
+| `MINIO_ACCESS_KEY` / `SECRET_KEY` | `minioadmin` / `minioadmin` | MinIO object store credentials |
+| `SPRING_RABBITMQ_HOST` / `PORT` | `localhost` / `5672` | RabbitMQ broker connection |
+| `SPRING_REDIS_HOST` / `PORT` | `localhost` / `6379` | Redis host & port |
+| `JWT_SECRET` | *(dev 256-bit default)* | HS256 signing key (replace with strong 256-bit secret in production) |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:3000` | Comma-separated allowed browser origins |
+| `PLATFORM_MAIL` / `PLATFORM_BASE_URL` | `chavandipak0606@gmail.com` / `http://localhost:5173` | Platform admin recipient and deep-link base URL |
+| `SMTP_HOST` / `SMTP_PORT` | `smtp-relay.brevo.com` / `587` | Free-tier Brevo (300/day) or Gmail SMTP host & port |
+| `SMTP_USER` / `SMTP_PASS` | *(empty)* | Optional SMTP credentials (when empty, notifications still persist to DB outbox) |
+| `VITE_API_BASE_URL` | *(empty — same-origin proxy)* | Frontend API origin for split deployments (e.g. Vercel + Render) |
+| `PORT` | `8080` | HTTP port injected automatically by Render / Railway |
+
+---
+
+## Demo Credentials
+
+All seeded demo accounts share password **`password123`** (for local exploration only — do not expose shared defaults in production):
+
+| Tenant | Username | Role | Purpose |
+| :--- | :--- | :--- | :--- |
+| `tenant-alpha` | `admin` | `ADMIN` | Full tenant admin: documents, sharing, policies, KEK rotation, user management |
+| `tenant-alpha` | `user1` | `USER` | Standard user: upload, search, share documents |
+| `tenant-alpha` | `user2` | `USER` | Recipient user: test quota-metered shared downloads & revocation |
+| `tenant-alpha` | `auditor` | `AUDITOR` | Compliance officer: inspect & verify cryptographic SHA-256 audit chain |
+| `tenant-beta` | `admin` | `ADMIN` | Isolated second organization admin (verifies cross-tenant isolation) |
+| `tenant-gamma` | `admin` | `ADMIN` | Isolated third organization admin |
+| `platform` | `superadmin` | `SUPER_ADMIN` | Platform governance owner: review onboarding requests & provision tenants |
+
+---
+
+## Local Setup, Run & Testing
+
+### Option 1: Docker Compose (Recommended)
+```bash
+cp .env.example .env
+docker compose up --build
+```
+- **Frontend UI:** `http://localhost:3000`
+- **Backend API:** `http://localhost:8080`
+- **Swagger UI:** `http://localhost:8080/swagger-ui.html`
+- **MinIO Console:** `http://localhost:9001` | **RabbitMQ Management:** `http://localhost:15672`
+
+### Option 2: Run Locally for Development
+1. **Start infrastructure services:**
+   ```bash
+   docker compose up postgres redis minio rabbitmq -d
+   ```
+2. **Start Backend (Java 21+):**
+   ```powershell
+   cd backend
+   .\mvnw.cmd spring-boot:run
+   ```
+3. **Start Frontend (Node 20+):**
+   ```powershell
+   cd frontend
+   npm install
+   npm run dev
+   ```
+   Open `http://localhost:5173`.
+
+### Running Tests & Builds
+- **Backend JUnit 5 Unit Tests:**
+  ```powershell
+  cd backend
+  .\mvnw.cmd test
+  ```
+- **Frontend Unit Tests (Vitest) & Production Build:**
+  ```powershell
+  cd frontend
+  npm run test
+  npm run build
+  ```
+- **End-to-End Integration Suite (requires running backend + infrastructure):**
+  ```powershell
+  python tests/run_tests.py
+  ```
+
+---
+
+## Deploying to Render (Backend) + Vercel (Frontend)
+
+- **Backend (Render Web Service — Docker):**
+  - Set **Root Directory** to `backend` (uses `backend/Dockerfile` with `-Xms64m -Xmx300m -XX:MaxMetaspaceSize=160m`).
+  - Set **Health Check Path** to `/api/v1/health`.
+  - Configure PostgreSQL (`SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`), S3-compatible object store (`MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET`), RabbitMQ (`SPRING_RABBITMQ_*`), `JWT_SECRET`, `CORS_ALLOWED_ORIGINS` (your Vercel URL), `PLATFORM_BASE_URL`, and optional SMTP (`SMTP_USER`, `SMTP_PASS`).
+- **Frontend (Vercel):**
+  - Set **Root Directory** to `frontend` and set `VITE_API_BASE_URL` to your Render service URL.
+- **Keep-Alive Cron (Render Free Tier):**
+  - `.github/workflows/render-keepalive.yml` pings `vars.RENDER_HEALTH_URL` every 10 minutes (`*/10 * * * *`).
+  - Add a GitHub Repository Variable named `RENDER_HEALTH_URL` set to `https://<your-render-service>.onrender.com/api/v1/health`.

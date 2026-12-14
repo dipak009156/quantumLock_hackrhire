@@ -137,6 +137,8 @@ export const Documents: React.FC = () => {
     setClassification('INTERNAL');
     setUploadError(null);
     setIdempotencyKey(generateIdempotencyKey('upload-doc'));
+    const input = document.getElementById('file-upload-input') as HTMLInputElement | null;
+    if (input) input.value = '';
   };
 
   const handleFileChange = (selected: File | null) => {
@@ -167,12 +169,14 @@ export const Documents: React.FC = () => {
       const byteArray = new Uint8Array(byteNumbers);
       const blob = new Blob([byteArray], { type: res.contentType });
 
+      const urlObj = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
+      link.href = urlObj;
       link.download = res.name || 'document';
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(urlObj), 1000);
     } catch (err: unknown) {
       if (err instanceof ApiError) {
         setDownloadError(err.problem.detail || 'Download access denied');
@@ -206,12 +210,14 @@ export const Documents: React.FC = () => {
       const byteArray = new Uint8Array(byteNumbers);
       const blob = new Blob([byteArray], { type: 'application/octet-stream' });
 
+      const urlObj = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
+      link.href = urlObj;
       link.download = res.name || 'document.enc';
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(urlObj), 1000);
     } catch (err: unknown) {
       if (err instanceof ApiError) {
         setDownloadError(err.problem.detail || 'Encrypted download access denied');

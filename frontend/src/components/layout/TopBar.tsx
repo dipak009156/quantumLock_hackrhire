@@ -11,8 +11,9 @@ interface TopBarProps {
 }
 
 export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu }) => {
-  const { session, logout } = useAuth();
+  const { session, logout, hasRole } = useAuth();
   const navigate = useNavigate();
+  const isSuperAdmin = hasRole('SUPER_ADMIN');
   const [correlationId, setCorrelationId] = useState<string | null>(() => getLastCorrelationId());
   const [isInboxOpen, setIsInboxOpen] = useState(false);
 
@@ -64,15 +65,17 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu }) => {
       </div>
 
       <div className="flex items-center gap-3">
-        {/* Notifications Button */}
-        <button
-          onClick={() => setIsInboxOpen(true)}
-          className="p-2 text-brown/70 hover:text-terracotta hover:bg-sand/30 rounded-lg transition-colors relative"
-          title="Dispatched Notifications Log"
-          aria-label="Mail Notifications"
-        >
-          <Mail className="w-4 h-4" />
-        </button>
+        {/* Notifications Button (SUPER_ADMIN outbox) */}
+        {isSuperAdmin && (
+          <button
+            onClick={() => setIsInboxOpen(true)}
+            className="p-2 text-brown/70 hover:text-terracotta hover:bg-sand/30 rounded-lg transition-colors relative"
+            title="Dispatched Notifications Log"
+            aria-label="Mail Notifications"
+          >
+            <Mail className="w-4 h-4" />
+          </button>
+        )}
 
         {/* Device Trust Indicator */}
         <div

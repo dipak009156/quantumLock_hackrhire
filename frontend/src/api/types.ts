@@ -20,6 +20,7 @@ export interface LoginResponse {
   expiresIn: number;
   tenantId?: string;
   tenant?: string;
+  userId?: string;
   roles: string[];
 }
 

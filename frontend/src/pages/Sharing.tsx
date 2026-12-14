@@ -9,6 +9,7 @@ import { Skeleton } from '../components/common/Skeleton';
 import { EmptyState } from '../components/common/EmptyState';
 import { generateIdempotencyKey } from '../utils/idempotency';
 import { useToast } from '../components/common/Toast';
+import { useAuth } from '../context/AuthContext';
 import {
   Share2,
   UserCheck,
@@ -24,9 +25,13 @@ import {
 export const Sharing: React.FC = () => {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const { session, hasRole } = useAuth();
+  const isAdmin = hasRole('ADMIN');
+  const isAlphaTenant = session?.tenantId === '11111111-1111-1111-1111-111111111111';
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'my-grants' | 'shared-with-me'>('my-grants');
+  const [downloadingGrantId, setDownloadingGrantId] = useState<string | null>(null);
 
   // Form state
   const [documentId, setDocumentId] = useState('');
@@ -51,6 +56,13 @@ export const Sharing: React.FC = () => {
   const { data: grantsData, isLoading } = useQuery({
     queryKey: ['my-grants'],
     queryFn: () => apiRequest<{ created: AccessGrantResponse[]; received: AccessGrantResponse[] }>('/shares/my-grants'),
+  });
+
+  // 3. Fetch active users in current tenant when ADMIN (for easy recipient selection)
+  const { data: tenantUsers } = useQuery({
+    queryKey: ['admin-users'],
+    queryFn: () => apiRequest<{ id: string; username: string; roles: string[]; active: boolean }[]>('/admin/users'),
+    enabled: isAdmin,
   });
 
   // Create Grant Mutation
@@ -120,16 +132,21 @@ export const Sharing: React.FC = () => {
   });
 
   // Download with quota / denial check
-  const handleDownloadGrant = async (docId: string) => {
+  const handleDownloadGrant = async (docId: string, grantId: string) => {
     setDownloadMessage(null);
+    setDownloadingGrantId(grantId);
     try {
       const res = await apiRequest<DownloadResponse>(`/documents/${docId}/download`);
 
       const blob = new Blob([Uint8Array.from(atob(res.contentBase64), c => c.charCodeAt(0))], { type: res.contentType });
+      const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
+      link.href = url;
       link.download = res.name;
+      document.body.appendChild(link);
       link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
 
       setDownloadMessage({
         type: 'success',
@@ -149,6 +166,8 @@ export const Sharing: React.FC = () => {
           text: 'Failed to download document.',
         });
       }
+    } finally {
+      setDownloadingGrantId(null);
     }
   };
 
@@ -327,9 +346,10 @@ export const Sharing: React.FC = () => {
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-2">
                           <Button
-                            onClick={() => handleDownloadGrant(grant.documentId)}
+                            onClick={() => handleDownloadGrant(grant.documentId, grant.id)}
                             variant="secondary"
                             size="sm"
+                            isLoading={downloadingGrantId === grant.id}
                             title="Download document using this grant"
                           >
                             <Download className="w-3.5 h-3.5 mr-1" />
@@ -413,38 +433,56 @@ export const Sharing: React.FC = () => {
             <label className="block text-xs font-semibold uppercase tracking-wider text-brown/80 mb-1.5">
               Grantee User ID (UUID)
             </label>
+            {isAdmin && tenantUsers && tenantUsers.filter(u => u.active && u.id !== session?.userId).length > 0 && (
+              <select
+                value={granteeId}
+                onChange={(e) => setGranteeId(e.target.value)}
+                className="w-full px-3.5 py-2 mb-2 rounded-xl border border-sand bg-white/90 text-sm focus:outline-none focus:ring-2 focus:ring-terracotta"
+              >
+                <option value="">Select an active tenant user or enter UUID below...</option>
+                {tenantUsers
+                  .filter(u => u.active && u.id !== session?.userId)
+                  .map(u => (
+                    <option key={u.id} value={u.id}>
+                      {u.username} ({u.roles.join(', ')}) — {u.id.slice(0, 8)}...
+                    </option>
+                  ))}
+              </select>
+            )}
             <input
               type="text"
               required
               value={granteeId}
               onChange={(e) => setGranteeId(e.target.value)}
-              placeholder="e.g. 11111111-aaaa-aaaa-aaaa-aaaaaaaaaaa2"
+              placeholder="Recipient User UUID within your tenant"
               className="w-full px-3.5 py-2 rounded-xl border border-sand bg-white/90 text-sm focus:outline-none focus:ring-2 focus:ring-terracotta font-mono"
             />
-            <div className="flex flex-wrap items-center gap-1.5 mt-2">
-              <span className="text-[11px] text-brown/60 font-mono">Quick Pick:</span>
-              <button
-                type="button"
-                onClick={() => setGranteeId('11111111-aaaa-aaaa-aaaa-aaaaaaaaaaa2')}
-                className="text-[11px] px-2 py-0.5 rounded-md bg-sand/40 hover:bg-terracotta/20 text-brown font-mono border border-sand transition-colors"
-              >
-                user1 (Engineer)
-              </button>
-              <button
-                type="button"
-                onClick={() => setGranteeId('11111111-aaaa-aaaa-aaaa-aaaaaaaaaaa3')}
-                className="text-[11px] px-2 py-0.5 rounded-md bg-sand/40 hover:bg-terracotta/20 text-brown font-mono border border-sand transition-colors"
-              >
-                user2 (Finance)
-              </button>
-              <button
-                type="button"
-                onClick={() => setGranteeId('11111111-aaaa-aaaa-aaaa-aaaaaaaaaaa4')}
-                className="text-[11px] px-2 py-0.5 rounded-md bg-sand/40 hover:bg-terracotta/20 text-brown font-mono border border-sand transition-colors"
-              >
-                auditor
-              </button>
-            </div>
+            {isAlphaTenant && (
+              <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                <span className="text-[11px] text-brown/60 font-mono">Quick Pick:</span>
+                <button
+                  type="button"
+                  onClick={() => setGranteeId('11111111-aaaa-aaaa-aaaa-aaaaaaaaaaa2')}
+                  className="text-[11px] px-2 py-0.5 rounded-md bg-sand/40 hover:bg-terracotta/20 text-brown font-mono border border-sand transition-colors"
+                >
+                  user1 (Engineer)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGranteeId('11111111-aaaa-aaaa-aaaa-aaaaaaaaaaa3')}
+                  className="text-[11px] px-2 py-0.5 rounded-md bg-sand/40 hover:bg-terracotta/20 text-brown font-mono border border-sand transition-colors"
+                >
+                  user2 (Finance)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGranteeId('11111111-aaaa-aaaa-aaaa-aaaaaaaaaaa4')}
+                  className="text-[11px] px-2 py-0.5 rounded-md bg-sand/40 hover:bg-terracotta/20 text-brown font-mono border border-sand transition-colors"
+                >
+                  auditor
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">

@@ -53,12 +53,14 @@ export const AuditLog: React.FC = () => {
   const handleExportAuditTrail = () => {
     if (!events || events.length === 0) return;
     const blob = new Blob([JSON.stringify(events, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
+    link.href = url;
     link.download = `quantumlock-audit-chain-${Date.now()}.json`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast({ type: 'success', message: `Exported ${events.length} audit events as JSON.` });
   };
 

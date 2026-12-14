@@ -1,7 +1,14 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '../api/client';
-import { DocumentResponse, AccessGrantResponse, AuditVerificationResult } from '../api/types';
+import { useAuth } from '../context/AuthContext';
+import {
+  DocumentResponse,
+  AccessGrantResponse,
+  AuditVerificationResult,
+  CredentialRequestResponse,
+  EmailNotificationResponse,
+} from '../api/types';
 import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
 import { Skeleton } from '../components/common/Skeleton';
@@ -17,33 +24,164 @@ import {
   Radio,
   Lock,
   ArrowUpRight,
+  UserCheck,
+  Clock,
+  CheckCircle2,
+  Mail,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export const Dashboard: React.FC = () => {
-  // 1. Fetch documents count
+  const { hasRole } = useAuth();
+  const isSuperAdmin = hasRole('SUPER_ADMIN');
+
+  // Tenant-scoped queries (disabled for SUPER_ADMIN platform governance user)
   const { data: documents, isLoading: loadingDocs } = useQuery({
     queryKey: ['documents'],
     queryFn: () => apiRequest<DocumentResponse[]>('/documents'),
+    enabled: !isSuperAdmin,
   });
 
-  // 2. Fetch grants
   const { data: shares, isLoading: loadingShares } = useQuery({
     queryKey: ['shares'],
     queryFn: () => apiRequest<AccessGrantResponse[]>('/shares'),
+    enabled: !isSuperAdmin,
   });
 
-  // 3. Fetch KEK version
   const { data: kekData, isLoading: loadingKek } = useQuery({
     queryKey: ['kek-version'],
     queryFn: () => apiRequest<{ currentKekVersion: number }>('/rotation/current-kek'),
+    enabled: !isSuperAdmin,
   });
 
-  // 4. Check audit verification
   const { data: auditResult, isLoading: loadingAudit } = useQuery({
     queryKey: ['audit-verify'],
     queryFn: () => apiRequest<AuditVerificationResult>('/audit/verify', { method: 'POST' }),
+    enabled: !isSuperAdmin,
   });
+
+  // Platform governance queries (for SUPER_ADMIN)
+  const { data: credentialRequests, isLoading: loadingRequests } = useQuery({
+    queryKey: ['all-credential-requests'],
+    queryFn: () => apiRequest<CredentialRequestResponse[]>('/credential-requests'),
+    enabled: isSuperAdmin,
+  });
+
+  const { data: platformEmails, isLoading: loadingEmails } = useQuery({
+    queryKey: ['simulated-emails'],
+    queryFn: () => apiRequest<EmailNotificationResponse[]>('/credential-requests/emails'),
+    enabled: isSuperAdmin,
+  });
+
+  if (isSuperAdmin) {
+    const pendingCount = credentialRequests?.filter((r) => r.status === 'PENDING').length ?? 0;
+    const approvedCount = credentialRequests?.filter((r) => r.status === 'APPROVED').length ?? 0;
+    const rejectedCount = credentialRequests?.filter((r) => r.status === 'REJECTED').length ?? 0;
+    const unreadEmailsCount = platformEmails?.filter((e) => !e.isRead).length ?? 0;
+
+    return (
+      <div className="space-y-8 animate-in fade-in duration-200">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-extrabold font-fraunces text-brown tracking-tight">
+              Platform Governance Overview
+            </h1>
+            <p className="text-sm text-brown/70 mt-1">
+              Review isolated workspace onboarding requests and oversee multi-tenant provisioning.
+            </p>
+          </div>
+          <Link to="/review-request">
+            <Button variant="primary" size="sm">
+              <UserCheck className="w-4 h-4 mr-1.5" />
+              Open Access Requests Queue
+            </Button>
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <Card hoverLift>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-brown/60 uppercase tracking-wider font-mono">Pending Reviews</span>
+              <div className="w-9 h-9 rounded-xl bg-amber/15 text-amber flex items-center justify-center"><Clock className="w-5 h-5" /></div>
+            </div>
+            <div className="mt-4">
+              {loadingRequests ? <Skeleton className="h-8 w-16" /> : <div className="text-3xl font-bold font-fraunces text-brown">{pendingCount}</div>}
+              <p className="text-xs text-brown/60 mt-1">Awaiting platform decision</p>
+            </div>
+          </Card>
+
+          <Card hoverLift>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-brown/60 uppercase tracking-wider font-mono">Provisioned Tenants</span>
+              <div className="w-9 h-9 rounded-xl bg-olive/15 text-olive flex items-center justify-center"><CheckCircle2 className="w-5 h-5" /></div>
+            </div>
+            <div className="mt-4">
+              {loadingRequests ? <Skeleton className="h-8 w-16" /> : <div className="text-3xl font-bold font-fraunces text-olive">{approvedCount}</div>}
+              <p className="text-xs text-brown/60 mt-1">Active onboarded workspaces</p>
+            </div>
+          </Card>
+
+          <Card hoverLift>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-brown/60 uppercase tracking-wider font-mono">Rejected Requests</span>
+              <div className="w-9 h-9 rounded-xl bg-brick/15 text-brick flex items-center justify-center"><ShieldAlert className="w-5 h-5" /></div>
+            </div>
+            <div className="mt-4">
+              {loadingRequests ? <Skeleton className="h-8 w-16" /> : <div className="text-3xl font-bold font-fraunces text-brick">{rejectedCount}</div>}
+              <p className="text-xs text-brown/60 mt-1">Denied onboarding attempts</p>
+            </div>
+          </Card>
+
+          <Card hoverLift>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-brown/60 uppercase tracking-wider font-mono">Outbox Notifications</span>
+              <div className="w-9 h-9 rounded-xl bg-terracotta/15 text-terracotta flex items-center justify-center"><Mail className="w-5 h-5" /></div>
+            </div>
+            <div className="mt-4">
+              {loadingEmails ? <Skeleton className="h-8 w-16" /> : <div className="text-3xl font-bold font-fraunces text-brown">{platformEmails?.length ?? 0}</div>}
+              <p className="text-xs text-brown/60 mt-1">{unreadEmailsCount} unread alerts</p>
+            </div>
+          </Card>
+        </div>
+
+        <Card className="p-0 overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-sand bg-sand/20 flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-brown font-mono">
+              Recent Tenant Onboarding Requests
+            </span>
+            <Link to="/review-request" className="text-xs text-terracotta hover:underline font-medium">
+              Review all
+            </Link>
+          </div>
+          {loadingRequests ? (
+            <div className="p-6 space-y-3"><Skeleton className="h-6 w-full" /><Skeleton className="h-6 w-full" /></div>
+          ) : credentialRequests && credentialRequests.length > 0 ? (
+            <div className="divide-y divide-sand">
+              {credentialRequests.slice(0, 6).map((req) => (
+                <Link
+                  key={req.id}
+                  to={`/review-request/${req.id}`}
+                  className="p-4 flex items-center justify-between hover:bg-sand/10 transition-colors"
+                >
+                  <div>
+                    <div className="text-sm font-semibold text-brown font-mono">{req.tenantName}</div>
+                    <div className="text-xs text-brown/60">{req.fullName} ({req.email}) • {req.department || 'General'}</div>
+                  </div>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold uppercase ${
+                    req.status === 'APPROVED' ? 'bg-olive/15 text-olive' : req.status === 'PENDING' ? 'bg-amber/15 text-amber' : 'bg-brick/15 text-brick'
+                  }`}>
+                    {req.status}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="p-8 text-center text-brown/60 text-sm">No tenant onboarding requests submitted yet.</div>
+          )}
+        </Card>
+      </div>
+    );
+  }
 
   const activeGrantsCount = shares?.filter((s) => s.active).length ?? 0;
 

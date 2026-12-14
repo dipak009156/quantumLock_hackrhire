@@ -3,24 +3,36 @@ import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, ApiError } from '../api/client';
 import { LoginResponse } from '../api/types';
-import { Shield, Lock, User, Building, AlertCircle, ArrowRight, UserPlus } from 'lucide-react';
+import {
+  Shield,
+  Lock,
+  User,
+  Building,
+  AlertCircle,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  ChevronDown,
+  ChevronUp,
+  Info,
+} from 'lucide-react';
 import { Button } from '../components/common/Button';
+import { OnboardingPanel } from '../components/auth/OnboardingPanel';
 
 interface DemoUser {
   label: string;
   tenant: string;
   username: string;
   role: string;
-  trust: string;
 }
 
 const DEMO_USERS: DemoUser[] = [
-  { label: 'Admin (Alpha)', tenant: 'tenant-alpha', username: 'admin', role: 'ADMIN', trust: 'HIGH' },
-  { label: 'Engineer (Alpha)', tenant: 'tenant-alpha', username: 'user1', role: 'USER', trust: 'HIGH' },
-  { label: 'Finance (Alpha)', tenant: 'tenant-alpha', username: 'user2', role: 'USER', trust: 'STANDARD' },
-  { label: 'Auditor (Alpha)', tenant: 'tenant-alpha', username: 'auditor', role: 'AUDITOR', trust: 'HIGH' },
-  { label: 'Admin (Beta)', tenant: 'tenant-beta', username: 'admin', role: 'ADMIN', trust: 'HIGH' },
-  { label: 'Admin (Gamma)', tenant: 'tenant-gamma', username: 'admin', role: 'ADMIN', trust: 'HIGH' },
+  { label: 'Alpha Admin', tenant: 'tenant-alpha', username: 'admin', role: 'ADMIN' },
+  { label: 'Alpha User1', tenant: 'tenant-alpha', username: 'user1', role: 'USER' },
+  { label: 'Alpha User2', tenant: 'tenant-alpha', username: 'user2', role: 'USER' },
+  { label: 'Alpha Auditor', tenant: 'tenant-alpha', username: 'auditor', role: 'AUDITOR' },
+  { label: 'Beta Admin', tenant: 'tenant-beta', username: 'admin', role: 'ADMIN' },
+  { label: 'Gamma Admin', tenant: 'tenant-gamma', username: 'admin', role: 'ADMIN' },
 ];
 
 export const Login: React.FC = () => {
@@ -28,22 +40,31 @@ export const Login: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { login } = useAuth();
 
+  const [authMode, setAuthMode] = useState<'signin' | 'create'>('signin');
   const [tenant, setTenant] = useState('tenant-alpha');
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('password123');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [demoExpanded, setDemoExpanded] = useState(true);
 
   useEffect(() => {
     const t = searchParams.get('tenant');
     const u = searchParams.get('username');
+    const mode = searchParams.get('mode');
     if (t) setTenant(t);
     if (u) setUsername(u);
+    if (mode === 'create') setAuthMode('create');
   }, [searchParams]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!tenant.trim() || !username.trim() || !password) {
+      setError('Tenant identifier, username, and password are all required.');
+      return;
+    }
     setLoading(true);
 
     try {
@@ -80,6 +101,7 @@ export const Login: React.FC = () => {
   };
 
   const handleQuickFill = (user: DemoUser) => {
+    setAuthMode('signin');
     setTenant(user.tenant);
     setUsername(user.username);
     setPassword('password123');
@@ -87,14 +109,12 @@ export const Login: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-cream text-brown">
-      {/* Warm Illustration Side */}
+    <div className="min-h-screen flex flex-col md:flex-row bg-cream text-brown relative pb-20 md:pb-0">
+      {/* Left Brand / Architecture Panel */}
       <div className="md:w-1/2 bg-espresso text-cream p-8 sm:p-12 lg:p-16 flex flex-col justify-between relative overflow-hidden">
-        {/* Soft decorative background circles */}
         <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-terracotta/20 blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-amber/15 blur-3xl pointer-events-none" />
 
-        {/* Brand */}
         <div className="relative z-10">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-terracotta flex items-center justify-center text-cream shadow-warm-lg">
@@ -111,8 +131,7 @@ export const Login: React.FC = () => {
           </div>
         </div>
 
-        {/* Hero Illustration / Pillars */}
-        <div className="relative z-10 my-12 space-y-6 max-w-lg">
+        <div className="relative z-10 my-10 space-y-6 max-w-lg">
           <div className="space-y-3">
             <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-terracotta/20 text-sand border border-terracotta/30">
               High-Assurance Architecture
@@ -146,143 +165,229 @@ export const Login: React.FC = () => {
           </div>
         </div>
 
-        {/* Footer note */}
         <div className="relative z-10 text-xs text-sand/50">
-          Strict security model: Tenant is never transmitted post-authentication.
+          Strict security model: Tenant identity is derived exclusively from signed JWT claims.
         </div>
       </div>
 
-      {/* Form Side */}
+      {/* Right Auth / Onboarding Side */}
       <div className="md:w-1/2 p-8 sm:p-12 lg:p-16 flex flex-col justify-center max-w-xl mx-auto w-full">
-        <div className="space-y-2 mb-8">
-          <h2 className="text-2xl sm:text-3xl font-bold font-fraunces text-brown">
-            Sign In to Quantum-Lock
-          </h2>
-          <p className="text-sm text-brown/70">
-            Select a seeded demo account below or enter your tenant credentials.
-          </p>
-        </div>
-
-        {/* Demo User Quick-Fill Chips */}
-        <div className="mb-6 space-y-2">
-          <label className="text-xs font-semibold text-brown/70 uppercase tracking-wider font-mono">
-            Demo User Quick Fill:
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {DEMO_USERS.map((user) => (
-              <button
-                key={`${user.tenant}-${user.username}`}
-                type="button"
-                onClick={() => handleQuickFill(user)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-all text-left flex items-center gap-1.5 ${
-                  tenant === user.tenant && username === user.username
-                    ? 'bg-terracotta text-cream border-terracotta shadow-sm'
-                    : 'bg-white/80 text-brown border-sand hover:bg-sand/30 hover:border-sand/80'
-                }`}
-              >
-                <span>{user.label}</span>
-                <span className="text-[10px] opacity-75 font-mono">({user.role})</span>
-              </button>
-            ))}
+        {/* Seamless Segmented Mode Toggle */}
+        <div className="mb-6">
+          <div className="inline-grid grid-cols-2 w-full rounded-xl bg-sand/35 p-1 border border-sand">
+            <button
+              type="button"
+              onClick={() => { setAuthMode('signin'); setError(null); }}
+              className={`py-2 px-4 rounded-lg text-xs font-bold tracking-wide transition-all ${
+                authMode === 'signin'
+                  ? 'bg-espresso text-cream shadow-sm'
+                  : 'text-brown/70 hover:text-brown'
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => { setAuthMode('create'); setError(null); }}
+              className={`py-2 px-4 rounded-lg text-xs font-bold tracking-wide transition-all ${
+                authMode === 'create'
+                  ? 'bg-espresso text-cream shadow-sm'
+                  : 'text-brown/70 hover:text-brown'
+              }`}
+            >
+              Create Account / Workspace
+            </button>
           </div>
         </div>
 
-        {error && (
-          <div className="mb-6 p-4 rounded-xl bg-brick/10 border border-brick/30 text-brick text-sm flex items-start gap-2.5 animate-in fade-in">
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+        {authMode === 'signin' ? (
+          <div className="animate-in fade-in duration-200">
+            <div className="space-y-1.5 mb-6">
+              <h2 className="text-2xl sm:text-3xl font-bold font-fraunces text-brown">
+                Sign In to Quantum-Lock
+              </h2>
+              <p className="text-sm text-brown/70">
+                Enter your tenant workspace identifier and credentials.
+              </p>
+            </div>
+
+            {error && (
+              <div className="mb-5 p-4 rounded-xl bg-brick/10 border border-brick/30 text-brick text-sm flex items-start gap-2.5 animate-in fade-in">
+                <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-semibold">Authentication Failed</div>
+                  <div className="text-xs mt-0.5 opacity-90">{error}</div>
+                </div>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-brown/80 mb-1.5">
+                  Tenant Identifier
+                </label>
+                <div className="relative">
+                  <Building className="w-4 h-4 text-brown/40 absolute left-3.5 top-3" />
+                  <input
+                    type="text"
+                    required
+                    value={tenant}
+                    onChange={(e) => setTenant(e.target.value)}
+                    placeholder="tenant-alpha"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-sand bg-white/90 text-sm focus:outline-none focus:ring-2 focus:ring-terracotta font-mono"
+                  />
+                </div>
+                <p className="text-[11px] text-brown/50 mt-1">
+                  Required for ADR-001 tenant-boundary isolation.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-brown/80 mb-1.5">
+                  Username
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-brown/40 absolute left-3.5 top-3" />
+                  <input
+                    type="text"
+                    required
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="admin"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-sand bg-white/90 text-sm focus:outline-none focus:ring-2 focus:ring-terracotta"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-brown/80 mb-1.5">
+                  Password
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-brown/40 absolute left-3.5 top-3" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-sand bg-white/90 text-sm focus:outline-none focus:ring-2 focus:ring-terracotta font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-2.5 p-0.5 text-brown/40 hover:text-brown transition-colors"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <Button
+                type="submit"
+                isLoading={loading}
+                variant="primary"
+                size="lg"
+                className="w-full mt-4 flex items-center justify-center gap-2"
+              >
+                <span>Authenticate Session</span>
+                <ArrowRight className="w-4 h-4" />
+              </Button>
+            </form>
+
+            <div className="mt-5 flex items-center justify-between text-xs text-brown/60">
+              <span>New organization?</span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setAuthMode('create')}
+                  className="font-semibold text-terracotta hover:underline"
+                >
+                  Request credentials inline
+                </button>
+                <span className="text-sand">·</span>
+                <Link to="/request-credentials" className="text-brown/60 hover:text-brown underline">
+                  Full onboarding page
+                </Link>
+              </div>
+            </div>
+
+            <div className="mt-6 pt-4 border-t border-sand text-[11px] text-brown/50 text-center font-mono">
+              In-memory security: Refreshing the browser terminates the session immediately.
+            </div>
+          </div>
+        ) : (
+          <div className="animate-in fade-in duration-200 space-y-4">
             <div>
-              <div className="font-semibold">Authentication Failed</div>
-              <div className="text-xs mt-0.5 opacity-90">{error}</div>
+              <h2 className="text-2xl font-bold font-fraunces text-brown">
+                Onboard Isolated Workspace
+              </h2>
+              <p className="text-xs text-brown/70 mt-0.5">
+                Request dedicated credentials or track an existing onboarding reference ID.
+              </p>
+            </div>
+            <OnboardingPanel
+              compact
+              onSwitchToSignIn={(t, u) => {
+                if (t) setTenant(t);
+                if (u) setUsername(u);
+                setAuthMode('signin');
+              }}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Discreet Bottom-Right Corner Demo Credentials & Visitor Disclaimer */}
+      <aside
+        aria-label="Demo Account Credentials"
+        className="fixed bottom-3 right-3 z-20 max-w-xs rounded-xl border border-sand/90 bg-white/85 backdrop-blur-md shadow-sm px-3 py-2 text-[11px] text-brown/70"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 font-medium text-brown/80">
+            <Info className="w-3 h-3 text-terracotta shrink-0" />
+            <span>Demo access</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDemoExpanded((prev) => !prev)}
+            className="text-[10px] font-mono text-brown/50 hover:text-brown inline-flex items-center gap-0.5"
+          >
+            {demoExpanded ? 'Hide' : 'Show'}
+            {demoExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+          </button>
+        </div>
+
+        {demoExpanded && (
+          <div className="mt-1.5 space-y-1.5">
+            <p className="text-[10px] leading-snug text-brown/60">
+              Visitors may use any demo account below (password:{' '}
+              <code className="font-mono text-brown/80 bg-sand/30 px-1 rounded">password123</code>) to sign in and perform actions.
+            </p>
+            <div className="flex flex-wrap gap-1">
+              {DEMO_USERS.map((u) => {
+                const selected = authMode === 'signin' && tenant === u.tenant && username === u.username;
+                return (
+                  <button
+                    key={`${u.tenant}-${u.username}`}
+                    type="button"
+                    onClick={() => handleQuickFill(u)}
+                    title={`Fill ${u.tenant} / ${u.username} (${u.role})`}
+                    className={`px-1.5 py-0.5 rounded border text-[10px] font-mono transition-colors ${
+                      selected
+                        ? 'bg-terracotta/15 border-terracotta/50 text-terracotta font-semibold'
+                        : 'bg-cream/60 border-sand text-brown/70 hover:bg-sand/30 hover:text-brown'
+                    }`}
+                  >
+                    {u.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-brown/80 mb-1.5">
-              Tenant Identifier
-            </label>
-            <div className="relative">
-              <Building className="w-4 h-4 text-brown/40 absolute left-3.5 top-3" />
-              <input
-                type="text"
-                required
-                value={tenant}
-                onChange={(e) => setTenant(e.target.value)}
-                placeholder="tenant-alpha"
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-sand bg-white/90 text-sm focus:outline-none focus:ring-2 focus:ring-terracotta font-mono"
-              />
-            </div>
-            <p className="text-[11px] text-brown/50 mt-1">
-              Required for ADR-001 tenant-boundary isolation.
-            </p>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-brown/80 mb-1.5">
-              Username
-            </label>
-            <div className="relative">
-              <User className="w-4 h-4 text-brown/40 absolute left-3.5 top-3" />
-              <input
-                type="text"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="admin"
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-sand bg-white/90 text-sm focus:outline-none focus:ring-2 focus:ring-terracotta"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-brown/80 mb-1.5">
-              Password
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-brown/40 absolute left-3.5 top-3" />
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-sand bg-white/90 text-sm focus:outline-none focus:ring-2 focus:ring-terracotta font-mono"
-              />
-            </div>
-          </div>
-
-          <Button
-            type="submit"
-            isLoading={loading}
-            variant="primary"
-            size="lg"
-            className="w-full mt-4 flex items-center justify-center gap-2"
-          >
-            <span>Authenticate Session</span>
-            <ArrowRight className="w-4 h-4" />
-          </Button>
-        </form>
-
-        {/* Request Credentials Action Card */}
-        <div className="mt-6 pt-5 border-t border-sand space-y-3">
-          <div className="text-center text-xs text-brown/70 font-medium">
-            Need your own isolated organization workspace?
-          </div>
-          <Link
-            to="/request-credentials"
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border-2 border-dashed border-terracotta/40 bg-terracotta/5 hover:bg-terracotta/10 text-terracotta font-semibold text-xs transition-colors shadow-sm"
-          >
-            <UserPlus className="w-4 h-4" />
-            Request Credentials & Dedicated Tenant
-          </Link>
-        </div>
-
-        <div className="mt-6 pt-4 border-t border-sand text-xs text-brown/50 text-center font-mono">
-          In-memory security: Refreshing the browser terminates the session immediately.
-        </div>
-      </div>
+      </aside>
     </div>
   );
 };
-

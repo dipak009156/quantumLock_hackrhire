@@ -311,8 +311,8 @@ export const UserManagement: React.FC = () => {
                         <Button
                           variant="ghost" size="sm"
                           onClick={() => toggleActiveMutation.mutate({ userId: user.id, active: user.active })}
-                          disabled={user.id === session?.roles[0]} // can't deactivate self
-                          title={user.active ? 'Deactivate' : 'Reactivate'}
+                          disabled={user.id === session?.userId || user.username === session?.username}
+                          title={user.id === session?.userId || user.username === session?.username ? 'You cannot deactivate your own account' : user.active ? 'Deactivate' : 'Reactivate'}
                           className={user.active ? 'text-brick hover:bg-brick/10' : 'text-olive hover:bg-olive/10'}
                         >
                           {user.active ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
@@ -516,7 +516,7 @@ export const UserManagement: React.FC = () => {
                 variant="primary"
                 isLoading={updateMutation.isPending}
                 onClick={() => updateMutation.mutate(editingUser.id)}
-                disabled={editRoles.length === 0}
+                disabled={editRoles.length === 0 || (editPassword.length > 0 && editPassword.length < 8)}
               >
                 Save Changes
               </Button>
