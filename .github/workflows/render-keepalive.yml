@@ -12,8 +12,11 @@ jobs:
     steps:
       - name: Check if RENDER_HEALTH_URL is configured
         id: check
+        env:
+          RAW_URL: ${{ vars.RENDER_HEALTH_URL }}
         run: |
-          if [ -z "${{ vars.RENDER_HEALTH_URL }}" ]; then
+          CLEAN_URL=$(printf '%s' "$RAW_URL" | tr -d "\"'\r\n" | xargs)
+          if [ -z "$CLEAN_URL" ]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
             echo "RENDER_HEALTH_URL repository variable is not set yet; skipping ping."
           else
@@ -22,8 +25,11 @@ jobs:
 
       - name: Ping backend health endpoint
         if: steps.check.outputs.configured == 'true'
+        env:
+          RAW_URL: ${{ vars.RENDER_HEALTH_URL }}
         run: |
+          TARGET_URL=$(printf '%s' "$RAW_URL" | tr -d "\"'\r\n" | xargs)
           echo "Pinging Render backend keep-alive endpoint..."
-          curl -fsS --retry 2 --retry-delay 5 --max-time 45 "${{ vars.RENDER_HEALTH_URL }}"
+          curl -fsS --retry 2 --retry-delay 5 --max-time 45 "$TARGET_URL"
           echo ""
           echo "Keep-alive ping succeeded."
