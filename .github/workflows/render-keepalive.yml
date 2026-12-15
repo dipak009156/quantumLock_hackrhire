@@ -30,6 +30,7 @@ jobs:
         run: |
           TARGET_URL=$(printf '%s' "$RAW_URL" | tr -d "\"'\r\n" | xargs)
           echo "Pinging Render backend keep-alive endpoint..."
-          curl -fsS --retry 2 --retry-delay 5 --max-time 45 "$TARGET_URL"
+          # Render cold-booting Spring Boot can take ~4-5 minutes; retry across boot window
+          curl -fsS --retry 10 --retry-delay 20 --retry-all-errors --retry-max-time 420 --max-time 60 "$TARGET_URL"
           echo ""
           echo "Keep-alive ping succeeded."
