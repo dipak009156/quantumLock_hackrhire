@@ -4,7 +4,6 @@ import com.quantumlock.auth.AppUser;
 import com.quantumlock.auth.AppUserDetails;
 import com.quantumlock.auth.AppUserRepository;
 import com.quantumlock.auth.CreateUserRequest;
-import com.quantumlock.auth.TenantRepository;
 import com.quantumlock.auth.UpdateUserRequest;
 import com.quantumlock.auth.UserResponse;
 import com.quantumlock.document.RecoveryService;
@@ -43,7 +42,6 @@ public class AdminController {
 
     private final RecoveryService recoveryService;
     private final AppUserRepository userRepository;
-    private final TenantRepository tenantRepository;
     private final PasswordEncoder passwordEncoder;
 
     // ─── Reconcile ────────────────────────────────────────────────────────────

@@ -113,7 +113,6 @@ public class DocumentService {
 
     @Transactional(readOnly = true)
     public DocumentResponse getDocument(UUID documentId) {
-        UUID tenantId = TenantContext.requireTenantId();
         Document doc = documentRepository.findByIdForCurrentTenant(documentId)
                 .orElseThrow(() -> new EntityNotFoundException("Document not found"));
         return toDocumentResponse(doc, doc.getCurrentVersion());

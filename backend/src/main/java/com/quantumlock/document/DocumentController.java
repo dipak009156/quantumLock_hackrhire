@@ -1,13 +1,8 @@
 package com.quantumlock.document;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.quantumlock.audit.AuditService;
 import com.quantumlock.auth.AppUserDetails;
-import com.quantumlock.common.TenantContext;
-import com.quantumlock.crypto.EnvelopeEncryptionService;
 import com.quantumlock.search.SearchService;
-import com.quantumlock.sharing.AccessGrant;
-import com.quantumlock.sharing.AccessGrantRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -20,11 +15,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 

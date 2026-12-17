@@ -2,7 +2,6 @@ package com.quantumlock.rotation;
 
 import com.quantumlock.audit.AuditService;
 import com.quantumlock.common.TenantContext;
-import com.quantumlock.crypto.EnvelopeEncryptionService;
 import com.quantumlock.document.DocumentVersion;
 import com.quantumlock.document.DocumentVersionRepository;
 import com.quantumlock.kms.KmsService;

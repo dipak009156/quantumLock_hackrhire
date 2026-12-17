@@ -17,8 +17,8 @@ public record UploadDocumentRequest(
         @JsonProperty("name")
         String name,
 
-        @Pattern(regexp = "^(PUBLIC|INTERNAL|CONFIDENTIAL|TOP_SECRET)$",
-                 message = "Classification must be one of PUBLIC, INTERNAL, CONFIDENTIAL, TOP_SECRET")
+        @Pattern(regexp = "^(PUBLIC|INTERNAL|CONFIDENTIAL|RESTRICTED|TOP_SECRET)$",
+                 message = "Classification must be one of PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED, TOP_SECRET")
         @JsonProperty("classification")
         String classification,
 
